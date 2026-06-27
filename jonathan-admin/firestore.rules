@@ -1,0 +1,45 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Helper: check if the requesting user is an admin
+    // (admin emails are stored in siteConfig/adminList for server-side checks)
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    // ── Users ──
+    // Users can read/write their own doc. Admins can read all.
+    match /users/{userId} {
+      allow read, write: if request.auth.uid == userId;
+      // Admin reads handled server-side via Firebase Admin SDK
+    }
+
+    // ── Fan Card Orders ──
+    // Fans can create orders for themselves. Anyone signed in can read their own.
+    match /fanCardOrders/{orderId} {
+      allow read: if isSignedIn() && (
+        resource.data.userId == request.auth.uid
+      );
+      allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
+      // Update (approve/reject) done only by admin via server action
+      allow update, delete: if false;
+    }
+
+    // ── Site Config (fan card settings, admin list) ──
+    // Public read so the fan site can fetch price + wallet addresses.
+    // Only admin writes — enforced via server action.
+    match /siteConfig/{docId} {
+      allow read: if true;
+      allow write: if false; // admin writes go through server actions
+    }
+
+    // ── Support Numbers ──
+    // Public read so the site can display them. Writes via admin server actions.
+    match /supportNumbers/{docId} {
+      allow read: if true;
+      allow write: if false;
+    }
+  }
+}
